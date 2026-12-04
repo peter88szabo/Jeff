@@ -1,0 +1,16 @@
+{
+  "id": "calvert2011",
+  "title": "Mechanisms of Atmospheric Oxidation of the Oxygenates",
+  "authors": ["Jack G. Calvert", "Abdelwahid Mellouki", "John J. Orlando", "Michael J. Pilling", "Timothy J. Wallington"],
+  "year": 2011,
+  "publisher": "Oxford University Press",
+  "doi": "10.1093/oso/9780199767076.001.0001",
+  "isbn": "9780199767076",
+  "expected_pdf_pages": 1634,
+  "printed_page_offset": 15,
+  "bibliography_pdf_pages": [1406, 1494],
+  "appendix_pdf_pages": [1495, 1557],
+  "content_last_pdf_page": 1405,
+  "metadata_url": "https://academic.oup.com/book/40909",
+  "notes": "PDF page indices are one-based. Printed page = PDF page - 15 for numbered main matter. The bibliography and layout are extracted automatically and require review. Publication-date recommendations are not current evaluations."
+}

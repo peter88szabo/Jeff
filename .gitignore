@@ -1,4 +1,9 @@
 # Byte-compiled / optimized / DLL files
+# Local source material and reproducible generated datasets
+/data/raw/
+/data/processed/
+/data/exports/
+
 __pycache__/
 *.py[codz]
 *$py.class

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jeff-chemistry"
+version = "0.1.0"
+description = "Provenance-first archive of chemical kinetics and atmospheric chemistry data"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+jeff = "jeff.cli:main"
+
+[tool.setuptools.package-data]
+jeff = ["schema.sql"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
