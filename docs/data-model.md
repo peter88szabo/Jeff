@@ -1,180 +1,113 @@
-# Data model and extraction rules
+# Chemical data model
 
-The archive covers every data type in the book. **Source preservation,
-candidate extraction, and scientific curation are distinct stages.**
+Jeff stores species, aliases, reactions, product channels, observations, and
+publication relationships in SQLite. Observation payloads also use JSON so new
+quantities and experimental conditions can be represented without changing every
+consumer.
 
-## Storage layers
+## Species and reactions
 
-| Layer | Contents | Status |
-|---|---|---|
-| Original PDF | All pages, figures, chemical drawings, tables, and prose | Preserved with SHA-256 |
-| Compressed layout text | Native text and page boundaries | Extracted, no OCR required for the text layer |
-| Compressed bbox XHTML | Words and their PDF coordinates | Retained for column and superscript recovery |
-| Compressed word JSONL | One page of word coordinates per line | Parseable derivative; unmapped control glyphs retained as JSON escapes |
-| SQLite pages and full-text index | Searchable content for all pages | Source archive |
-| Table/figure/number/structure inventory | Captions and page excerpts | Unreviewed extraction queue |
-| Bibliography | Full references, page spans, author/year hints | Automatically segmented |
-| Curated JSONL and SQLite observations | Quantities, conditions, channels, provenance | Individually marked checked or needing review |
+Species have stable identifiers, names, aliases, molecular formulas, and optional
+structural identifiers. A formula may identify several structures. Structural
+identifiers marked `unverified` must be checked before computing molecular
+descriptors.
 
-Native text cannot preserve all reaction arrows, vector drawings, or data
-embedded in plots. Figure-caption detection does not identify every uncaptioned
-diagram. The original PDF preserves those objects for later extraction.
+Reaction participants have explicit roles and stoichiometric coefficients.
+Reaction types distinguish bimolecular, unimolecular, termolecular,
+photochemical, and equilibrium processes. Photon excitation is not a molecular
+collision partner.
 
-The original Poppler XHTML contains XML-illegal control characters for some
-unmapped PDF glyphs. Use `words.jsonl.gz` for machine processing; the original
-`words.xhtml.gz` is preserved unchanged. Neither representation guesses the
-meaning of those glyphs.
+Total reaction coefficients and product channels are separate. A total rate
+cannot be assigned to every branch. Product yields retain their own conditions
+and evidence, including whether a coproduct was inferred by atom balance.
+Downstream oxidation products must not be presented as elementary-step products.
 
-Table candidates are page excerpts, not asserted exact table borders.
-Continuations share a table label. Numeric-text windows also contain axis ticks,
-dates, and reference numbers; their count is not a measurement count.
-
-## Observation envelope
-
-The `kind` field is extensible. Existing kinds cover kinetics, Henry constants,
-equilibrium, absorption cross sections, quantum yields, quenching, isotope
-effects, product yields, branching, and environmental loss fractions.
-
-The same envelope supports vapor pressures, phase transition temperatures,
-densities, enthalpies, entropies, heat capacities, bond energies, photolysis rates,
-lifetimes, environmental concentrations, emission rates, global budgets, SAR
-parameters, and other quantities without adding SQL tables.
+## Observation records
 
 Each observation contains:
 
-- A stable ID and a species, reaction, or named `subject` for a system or class.
-- A numerical `value`, supported `expression`, or `structured_value`.
-- Explicit units, qualifier, uncertainty description, and evidence origin.
-- Temperature and pressure when reported; missing values are `null`.
-- Additional `coordinates` and `conditions`, such as wavelength, bath gas, pH,
-  solvent, salinity, light conditions, time, altitude, location, and method.
-- Source ID, PDF page, printed page, table label, and resolved bibliographic IDs.
-- Review status: `transcription_checked` or `needs_review`.
+- A stable identifier and an associated species, reaction, or named system.
+- A numerical value, supported expression, or structured value.
+- Units, qualifier, uncertainty, evidence origin, and review status.
+- Temperature and pressure where reported; missing values remain null.
+- Additional coordinates and conditions such as wavelength, solvent, bath gas,
+  pH, salinity, light conditions, time, altitude, location, and method.
+- Publication references and internal audit metadata.
 
-“Checked” means compared with the book by the assistant. It does **not** mean
-independently verified against the original paper or reviewed by a human chemist.
-Uncertainty coverage remains unspecified when the book does not state it.
+Supported quantities include rates, Henry constants, equilibrium constants,
+absorption cross sections, quantum yields, quenching coefficients, isotope
+effects, product yields, branching fractions, and environmental loss fractions.
+The envelope also supports vapor pressures, phase transition temperatures,
+densities, enthalpies, entropies, heat capacities, bond energies, photolysis rates,
+lifetimes, concentrations, emissions, and SAR parameters.
 
-Fitted values, recommendations, experimental points, rescaled relative
-measurements, and model estimates remain separate records. Their numerical
-agreement does not make them independent experimental evidence.
+Measurements, fitted expressions, evaluated recommendations, rescaled relative
+measurements, and model estimates remain distinct. Numerical agreement does not
+make them independent experimental evidence. A checked transcription does not
+establish independent verification against the original publication.
 
-## Rates and products
+## Temperature expressions
 
 The executable convention is:
 
+```text
+k(T) = A × (T / T_ref_K)^n × exp(−B_K / T)
 ```
-k(T) = A * (T / T_ref_K)^n * exp(-B_K / T)
-```
 
-For simple Arrhenius fits, `B_K = E_a/R`. A printed `exp(+144/T)` becomes
-`B_K = -144`. For a printed `C T^n exp(-B/T)`, the stored reference temperature
-is 1 K and `A = C × (1 K)^n`. A has the units of k; the printed C has those
-units multiplied by K⁻ⁿ. No physical activation-energy interpretation is imposed
-on empirical modified or summed fits.
+For a simple Arrhenius expression, `B_K = E_a/R`. A positive exponential
+`exp(+144/T)` is represented by `B_K = -144`.
 
-Evaluation requires a checked, uncensored expression and a stated temperature
-interval. The GUI refuses extrapolation. It does not derive pressure dependence,
-fit new curves, or predict rates for unseen structures.
+For an expression `C T^n exp(−B/T)`, the reference temperature is 1 K and
+`A = C × (1 K)^n`. A has the units of the rate coefficient; C has those units
+multiplied by K⁻ⁿ. Empirical modified and summed expressions need not have a
+simple activation-energy interpretation.
 
-Current imported kinetic records are bimolecular, in cm³ molecule⁻¹ s⁻¹.
-The envelope can store unimolecular and termolecular quantities with their own
-units, but plotting mixed rate dimensions together is not supported.
+Evaluation requires a checked, uncensored expression and a documented temperature
+interval. Extrapolation is refused. Evaluated values are not new experimental
+measurements. Pressure dependence must be represented explicitly rather than
+inferred from an unspecified pressure.
 
-Species and their aliases are separate from molecular formulae. Shared formulae
-can identify several isomers or radical structures. SMILES and other structural
-identifiers currently carry an `unverified` status.
+## Property conventions
 
-Total reaction coefficients are separate from product channels. A total rate
-cannot be assigned to every branch. Channel records retain their own source and
-conditions. The NO3/methanol HNO3 coproduct is explicitly marked as an inferred
-hydrogen-abstraction coproduct; the book directly describes CH2OH formation.
-Downstream oxidation products must not be presented as elementary-step products.
+Henry constants retain their concentration/partial-pressure convention.
+For values in mol L⁻¹ atm⁻¹, multiplying by 1000/101325 gives mol m⁻³ Pa⁻¹.
+Physical solubility, effective hydration, and effective dissociation are distinct;
+reciprocal definitions must not be combined without conversion.
 
-## Henry, equilibrium, and photochemical conventions
+A concentration equilibrium constant such as
+`[N2O5] / ([NO2] × [NO3])` has its stated concentration units. It is not
+automatically a dimensionless thermodynamic constant or a rate coefficient.
 
-Henry constants retain the book's concentration/partial-pressure definition and
-mol L⁻¹ atm⁻¹ units. Separate SI values use ×1000/101325 to obtain mol m⁻³ Pa⁻¹.
-Physical solubility, effective hydration, and effective dissociation are
-distinguished. Table I-B-1 supplies no acid pH values.
+Spectral and photochemical records retain wavelength coordinates and series
+identifiers. Quantum yields are channel-specific and are not forced to sum to
+one. A blank cell remains missing; an explicitly reported zero remains zero.
+Approximate temperature descriptions do not become invented exact temperatures.
+Gas-phase and solution measurements must remain distinguishable.
 
-Henry conventions can be reciprocal; see the
-[IUPAC recommendations](https://iupac.org/recommendation/henrys-law-constants/).
+## Publications and evidence
 
-The NO2 + NO3 ⇌ N2O5 example is an association-direction concentration equilibrium
-constant, [N2O5]/([NO2][NO3]), in cm³ molecule⁻¹. It is not dimensionless K, Kp,
-or a reaction rate.
+Public references identify original publications or explicitly labeled evaluation
+articles. Full citations are retained; DOI links are supplied only after identity
+verification. Verifying a DOI does not verify the numerical values in an article.
+Author and year alone may not uniquely identify a publication.
 
-Spectra and quantum yields retain wavelength coordinates and series IDs.
-Quantum yields are channel-specific and are not forced to sum to one.
-A blank cell remains missing; an explicitly tabulated zero remains zero.
-“Near 300 K” remains a description. Conditions stated only for a figure are not
-automatically assigned to every neighboring table entry.
+Compiled fits and averages can list `underlying_study` references without
+claiming that those studies published the exact derived value. Evaluation
+articles use the `evaluation` role. If no original publication has been resolved,
+`citation_status` is `unresolved`; no substitute publication is asserted.
 
-## References and known issues
-
-The bibliography retains entries spanning pages. Author/year alone is not unique:
-two different Langer 1995 studies occur in the initial batch. The curation script
-uses full reference text to resolve ambiguity and fails if a match is unclear.
-Original DOI strings and possible source typos remain as extracted.
-
-Book metadata is from [Oxford University Press](https://academic.oup.com/book/40909).
-Recommendations are those of this 2011 source, not necessarily current evaluations.
-
-The Cl/methanol Garzón fit disagrees between prose and table. Its measurements
-remain searchable, but the disputed fit is not evaluated or exported for training.
-The methanol/OH recommendation gives two inconsistent uncertainty descriptions;
-both are retained. The issues table records these concerns.
-
-## Application search and publication attribution
-
-The desktop application exposes reactions and quantities. Source browsing and
-extraction inventory commands are maintenance tools only. Source locations remain
-in the stored provenance for audit and correction, with no GUI links to the PDF.
-
-Reactions have an explicit `reaction_type` in their details JSON. Photochemical
-excitation is classified separately from unimolecular kinetics; a photon is not
-stored as a molecular collision partner. Formaldehyde photolysis links its
-absorption, channel quantum yields, quenching, and two product channels. These
-quantities alone do not supply a photolysis rate without a radiation field.
-
-One-reactant searches leave selection empty until the user chooses a reaction.
-Two-reactant searches match aliases in either order and may select an unambiguous
-result. Supplying two aliases for the same species cannot falsely match two
-reactants unless the reaction actually consumes at least two of that species.
-
-Public `references` contain original publications or explicitly labeled evaluation
-articles. Full extracted citations remain alongside whitespace-normalized citation
-text. Verified DOI identities are recorded in `data/curated/publication-links.json`
-with metadata-source URLs. A missing DOI does not prevent displaying a citation.
-DOI identity verification does not mean numerical values were checked against the
-original paper.
-
-The source book and secondary compilations are stored under
-`provenance.secondary_references`. An observation with no resolved original
-publication has empty public references, `citation_status: unresolved`, and
-mandatory secondary provenance. This prevents a secondary compilation from being
-presented as an original experiment. Compiled fits and averages can list
-`underlying_study` references, explicitly without claiming that the studies
-published that exact derived number. Evaluation articles use the `evaluation`
-role. Source citations remain available for the extraction audit.
-
-The current unresolved observations are 34 Henry constants, 171 recommended
-quantum yields, and one recommended Cl/methanol rate. Product channels that have
-not been attributed to an original study are also marked unresolved. Resolving
-these requires tracing the compilation back to the individual publications;
-a nearby citation is not sufficient to assign a numerical point to a study.
+Internal audit metadata supports correction and reproducibility. It is separate
+from the scientific publication references presented by the application.
 
 ## Machine learning and SAR
 
-The initial ML export includes exact checked measured points with positive rates
-and known temperatures. It excludes upper limits, fits, recommendations,
-range-only values, model estimates, and flagged records. Relative-rate
-recalibration remains identified. This is preparation for future training.
+Measured-point exports include checked, uncensored values with known
+temperatures. They exclude upper limits, fits, recommendations, range-only
+values, model estimates, and flagged records. Relative-rate recalibration stays
+identified.
 
-Do not randomly split temperature points from one study across train and test.
-Group by original study, reaction, and held-out substrate or chemical scaffold.
-The exported `structure_group` is currently an ID-based grouping placeholder,
-not a computed scaffold. Same-substrate leakage across oxidants still needs to
-be addressed. Validate canonical structures, radicals, stereochemistry, isotopes,
-duplicate studies across sources, and applicability domains before modeling.
+Do not randomly split temperature points from one study across training and test
+sets. Group by original study, reaction, and held-out substrate or chemical
+scaffold. The current structure grouping uses species identifiers rather than
+computed scaffolds. Validate canonical structures, radicals, stereochemistry,
+isotopes, duplicate studies, and applicability domains before modeling.
